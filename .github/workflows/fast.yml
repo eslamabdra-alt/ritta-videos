@@ -1,0 +1,53 @@
+name: build-light-videos-fast
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  video:
+    strategy:
+      fail-fast: true
+      matrix:
+        n: [intro, lesson-1, lesson-2, lesson-3, lesson-4, lesson-5, lesson-6, lesson-7, lesson-8, lesson-9, lesson-10]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Download from Cloudflare and make light versions
+        run: bash build2.sh ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v-${{ matrix.n }}
+          path: site
+          retention-days: 3
+  build:
+    needs: video
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v-*
+          path: site
+          merge-multiple: true
+      - run: touch site/.nojekyll && du -sh site && find site -type f | wc -l
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
